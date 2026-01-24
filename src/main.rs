@@ -111,8 +111,10 @@ fn main() -> Result<()> {
     for (name, filter) in &views.task_lists {
         let interim_task_filter_name = format!("__interim_task_lists__{name}");
         task_list_view_names.push(interim_task_filter_name.clone());
-        // Unlike for target contexts, a task list filter is exactly the regular tasks filter
-        views.tasks.push((interim_task_filter_name, filter.clone()));
+        views.tasks.push((
+            interim_task_filter_name,
+            TasksFilter::for_task_lists(filter),
+        ));
     }
     handle_items!(Task, tasks, &views.tasks, views_data);
 
@@ -175,7 +177,7 @@ fn main() -> Result<()> {
         entry.target_contexts = Some(target_contexts);
     }
     // And then go through the task lists and accumulate
-    for (interim_name, (name, _)) in task_list_view_names.iter().zip(views.task_lists.iter()) {
+    for (interim_name, (name, filter)) in task_list_view_names.iter().zip(views.task_lists.iter()) {
         // Extract the tasks from the interim view we created for this task list
         let relevant_tasks = views_data
             .remove(interim_name)
@@ -190,11 +192,19 @@ fn main() -> Result<()> {
         let mut task_lists = BTreeMap::new();
         for task in relevant_tasks {
             if let Some(list) = task.list.as_ref() {
+                if filter.exclude.contains(list) {
+                    continue;
+                }
+
                 task_lists
                     .entry(list.clone())
                     .or_insert_with(Vec::new)
                     .push(task.clone());
             } else {
+                if filter.exclude.contains(&"none".to_string()) {
+                    continue;
+                }
+
                 task_lists
                     .entry("none".to_string())
                     .or_insert_with(Vec::new)

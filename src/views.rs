@@ -51,7 +51,7 @@ pub enum View {
     /// If specified, produces a list of the lists that tasks have been assigned to, including a
     /// final `none` list for tasks not assigned to any list. Before tasks are ordered by list, an
     /// arbitrary tasks filter may be applied, which is given.
-    TaskLists(TasksFilter),
+    TaskLists(TaskListsFilter),
     /// Produces a list of the goals for the given day, based on the goals source specified
     /// internally (this part of the code is designed to be forked for your personal setup)
     #[cfg(feature = "goals")]
@@ -145,20 +145,24 @@ impl View {
                     },
                 first_context_only: _,
             })
-            | Self::TaskLists(TasksFilter {
-                from,
-                until,
-                scheduled,
-                deadline,
-                timestamp_match: _,
-                parent_timestamp_match: _,
-                planning_match: _,
-                next_tasks: _,
-                contexts: _,
-                min_priority: _,
-                max_priority: _,
-                people: _,
-                list: _,
+            | Self::TaskLists(TaskListsFilter {
+                tasks_filter:
+                    TasksFilter {
+                        from,
+                        until,
+                        scheduled,
+                        deadline,
+                        timestamp_match: _,
+                        parent_timestamp_match: _,
+                        planning_match: _,
+                        next_tasks: _,
+                        contexts: _,
+                        min_priority: _,
+                        max_priority: _,
+                        people: _,
+                        list: _,
+                    },
+                exclude: _,
             }) => {
                 if deadline.is_some_and(|d| scheduled.is_some_and(|s| d < s)) {
                     bail!("`deadline` date must be after `scheduled` date");
@@ -292,7 +296,7 @@ pub struct StacksFilter {
     #[arg(short, long)]
     until: Option<NaiveDate>,
     /// How we should match on the stack's timestamp.
-    #[arg(short, long, alias = "ts_match", default_value = "all")]
+    #[arg(short, long, alias = "ts-match", default_value = "all")]
     #[serde(default)]
     timestamp_match: TimestampMatch,
     /// A scheduled date on an item indicates when it should first be surfaced to the user, and
@@ -340,11 +344,11 @@ pub struct TasksFilter {
     #[arg(short, long)]
     until: Option<NaiveDate>,
     /// How we should match on the task's own timestamp.
-    #[arg(long, alias = "ts_match", default_value = "all")]
+    #[arg(long, alias = "ts-match", default_value = "all")]
     #[serde(default)]
     timestamp_match: TimestampMatch,
     /// How we should match on the parent's timestamp.
-    #[arg(long, alias = "parent_ts_match", default_value = "all")]
+    #[arg(long, alias = "parent-ts-match", default_value = "all")]
     #[serde(default)]
     parent_timestamp_match: TimestampMatch,
     /// A scheduled date on an item indicates when it should first be surfaced to the user, and
@@ -440,6 +444,12 @@ impl TasksFilter {
     pub fn for_target_contexts(filter: &TargetContextsFilter) -> Self {
         filter.tasks_filter.clone()
     }
+
+    /// Creates a new filter for tasks that are relevant to determining the task lists that meet
+    /// the given [`TaskListsFilter`].
+    pub fn for_task_lists(filter: &TaskListsFilter) -> Self {
+        filter.tasks_filter.clone()
+    }
 }
 #[derive(Parser, Debug, Clone, Deserialize)]
 pub struct TargetContextsFilter {
@@ -451,6 +461,17 @@ pub struct TargetContextsFilter {
     #[arg(long, default_value = "false")]
     #[serde(default)]
     pub(crate) first_context_only: bool,
+}
+#[derive(Parser, Debug, Clone, Deserialize)]
+pub struct TaskListsFilter {
+    #[clap(flatten)]
+    #[serde(flatten)]
+    tasks_filter: TasksFilter,
+
+    /// A list of task lists to exclude from the output.
+    #[arg(long, default_value = "")]
+    #[serde(default)]
+    pub(crate) exclude: Vec<String>,
 }
 #[derive(Parser, Debug, Clone, Deserialize)]
 #[cfg(feature = "goals")]
@@ -571,7 +592,7 @@ pub struct AllViews {
     pub stacks: Vec<(String, StacksFilter)>,
     pub tasks: Vec<(String, TasksFilter)>,
     pub target_contexts: Vec<(String, TargetContextsFilter)>,
-    pub task_lists: Vec<(String, TasksFilter)>,
+    pub task_lists: Vec<(String, TaskListsFilter)>,
     #[cfg(feature = "goals")]
     pub goals: Vec<(String, GoalsFilter)>,
 
