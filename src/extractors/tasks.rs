@@ -44,6 +44,11 @@ pub struct Task {
     pub effort: Effort,
     /// The contexts required to complete this task.
     pub contexts: HashSet<String>,
+    /// The "list" this task is in. This allows the user to group certain tasks together for daily
+    /// planning (e.g. minimum standards, good to do, stretch tasks, etc.). The intention of this
+    /// is for on-the-fly grouping, rather than grouping projects, contexts, or areas of
+    /// responsibility.
+    pub list: Option<String>,
     /// The people needed to complete this task, listed by their IDs in the system and their
     /// names.
     pub people: Vec<(Uuid, String)>,
@@ -67,6 +72,7 @@ impl Task {
                     effort,
                     contexts,
                     people,
+                    list,
                     can_start,
                 } = item
                 {
@@ -112,6 +118,7 @@ impl Task {
                         stack_has_non_actionable: has_next_tasks,
                         effort: *effort,
                         contexts: contexts.clone(),
+                        list: list.clone(),
                         people: people.clone(),
                     }))
                 } else {

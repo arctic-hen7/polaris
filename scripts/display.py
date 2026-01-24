@@ -10,7 +10,11 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich import print as rich_print
+import os
 import re
+
+# Loaded in main
+LIST_MAPPING = None
 
 class DisplayAdditional:
     """
@@ -268,7 +272,7 @@ def transform_item(item, ty):
             people=[],
         )
     else:
-        # NOTE: Target contexts are handled in `build_dashboards`
+        # NOTE: Target contexts and task lists are handled in `build_dashboards`
         return None
 
 def create_datetime(date_str, time_str=None):
@@ -362,7 +366,7 @@ def build_dashboards(json: dict, current_date: date):
         view_name = view_name_parts[0]
         view_pos = view_name_parts[1] if len(view_name_parts) > 1 else None
 
-        # Detect and handle target contexts specially
+        # Detect and handle target contexts or task lists specially
         if "target_contexts" in view_data_map:
             tc_data = view_data_map["target_contexts"]
             # For target contexts, we need to display an independent mini-dashboard
@@ -382,7 +386,44 @@ def build_dashboards(json: dict, current_date: date):
             displayed = Group(*context_dashboards)
 
             if len(view_data_map) > 1:
-                raise ValueError("target contextsb cannot be combined with other types in the same view yet")
+                raise ValueError("target contexts cannot be combined with other types in the same view yet")
+        elif "task_lists" in view_data_map:
+            tl_data = view_data_map["task_lists"]
+            # Uniquely, if `$ACE_LIST_MAPPING` is set, we'll use that JSON file for nicer names,
+            # and we'll sort according to key order in that file
+            if LIST_MAPPING:
+                tl_data = dict(sorted(
+                    tl_data.items(),
+                    key=lambda x: list(LIST_MAPPING.keys()).index(x[0]) if x[0] in LIST_MAPPING else len(LIST_MAPPING)
+                ))
+
+                mapped_tl_data = {}
+                for list_name, tasks in tl_data.items():
+                    nice_name = LIST_MAPPING.get(list_name, list_name)
+                    mapped_tl_data[nice_name] = tasks
+                tl_data = mapped_tl_data
+            else:
+                # Sort alphabetically by list name
+                tl_data = dict(sorted(tl_data.items(), key=lambda x: x[0]))
+
+            # For task lists, we need to display an independent mini-dashboard
+            # for every list
+            list_minis = []
+            for i, list_data in enumerate(tl_data.items()):
+                list_name, tasks = list_data
+                list_minis.append((list_name, Group(
+                    # Title for the task list
+                    Text.from_markup(f"[bold]{list_name.replace('_', ' ').title()}[/bold]", justify="center"),
+                    Text(),
+                    display_items({"tasks": tasks}, current_date),
+                    Text() if i != len(tl_data) - 1 else Group()
+                )))
+
+            list_dashboards = [t[1] for t in list_minis]
+            displayed = Group(*list_dashboards)
+
+            if len(view_data_map) > 1:
+                raise ValueError("task lists cannot be combined with other types in the same view yet")
         else:
             displayed = display_items(view_data_map, current_date)
 
@@ -475,6 +516,10 @@ def build_layout(dashboards: list[PositionedDashboard]) -> Table:
 if __name__ == "__main__":
     import json
     import sys
+
+    if os.environ.get("ACE_LIST_MAPPING"):
+        with open(os.environ["ACE_LIST_MAPPING"], "r") as f:
+            LIST_MAPPING = json.load(f)
 
     current_date = datetime.strptime(sys.argv[1], "%Y-%m-%d") if len(sys.argv) > 1 else datetime.now().date()
     dashboards = build_dashboards(json.load(sys.stdin), current_date)

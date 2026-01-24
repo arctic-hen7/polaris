@@ -79,6 +79,7 @@ impl Cli {
             stacks: Vec::new(),
             tasks: Vec::new(),
             target_contexts: Vec::new(),
+            task_lists: Vec::new(),
             #[cfg(feature = "goals")]
             goals: Vec::new(),
 
@@ -103,6 +104,7 @@ impl Cli {
                 View::TargetContexts(filter) => {
                     all_views.target_contexts.push((named_view.name, filter))
                 }
+                View::TaskLists(filter) => all_views.task_lists.push((named_view.name, filter)),
                 #[cfg(feature = "goals")]
                 View::Goals(filter) => all_views.goals.push((named_view.name, filter)),
             }

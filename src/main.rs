@@ -11,7 +11,7 @@ use anyhow::{bail, Error, Result};
 use chrono::Local;
 use clap::Parser;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 fn main() -> Result<()> {
@@ -71,7 +71,7 @@ fn main() -> Result<()> {
                         .entry(view_name.clone())
                         .or_insert_with(ViewData::default);
                     if view_data.$variant.is_some() {
-                        bail!("view `{}` has two filters the same type", view_name);
+                        bail!("view `{}` has two filters of the same type", view_name);
                     }
                     view_data.$variant = Some(items);
 
@@ -96,8 +96,8 @@ fn main() -> Result<()> {
     handle_items!(PersonDate, person_dates, &views.dates, views_data);
     handle_items!(Stack, stacks, &views.stacks, views_data);
     handle_items!(Waiting, waitings, &views.waits, views_data);
-    // We inject extra filters for all the target context views so we can easily iterate over the
-    // tasks relevant to them
+    // We inject extra filters for all the target context and task list views so we can easily
+    // iterate over the tasks relevant to them
     let mut target_context_view_names = Vec::with_capacity(views.target_contexts.len());
     for (name, filter) in &views.target_contexts {
         let interim_task_filter_name = format!("__interim_target_contexts__{name}");
@@ -106,6 +106,13 @@ fn main() -> Result<()> {
             interim_task_filter_name,
             TasksFilter::for_target_contexts(filter),
         ));
+    }
+    let mut task_list_view_names = Vec::with_capacity(views.task_lists.len());
+    for (name, filter) in &views.task_lists {
+        let interim_task_filter_name = format!("__interim_task_lists__{name}");
+        task_list_view_names.push(interim_task_filter_name.clone());
+        // Unlike for target contexts, a task list filter is exactly the regular tasks filter
+        views.tasks.push((interim_task_filter_name, filter.clone()));
     }
     handle_items!(Task, tasks, &views.tasks, views_data);
 
@@ -128,7 +135,7 @@ fn main() -> Result<()> {
         // that context by the deadline date. Because these were sorted in the original task
         // filtering system and we iterate in that order, they'll be in the correct order in each
         // context bucket.
-        let mut target_contexts = HashMap::new();
+        let mut target_contexts = BTreeMap::new();
         for task in relevant_tasks {
             if filter.first_context_only && !task.contexts.is_empty() {
                 // Get the alphabetically first context (until `orgish` supports tag ordering...)
@@ -163,9 +170,45 @@ fn main() -> Result<()> {
             .entry(name.to_string())
             .or_insert_with(ViewData::default);
         if entry.target_contexts.is_some() {
-            bail!("view `{}` has two filters the same type", name);
+            bail!("view `{}` has two filters of the same type", name);
         }
         entry.target_contexts = Some(target_contexts);
+    }
+    // And then go through the task lists and accumulate
+    for (interim_name, (name, _)) in task_list_view_names.iter().zip(views.task_lists.iter()) {
+        // Extract the tasks from the interim view we created for this task list
+        let relevant_tasks = views_data
+            .remove(interim_name)
+            .unwrap()
+            .tasks
+            .take()
+            .unwrap();
+
+        // Accumulate a map of lists. Because these were sorted in the original task
+        // filtering system and we iterate in that order, they'll be in the correct order in each
+        // list bucket.
+        let mut task_lists = BTreeMap::new();
+        for task in relevant_tasks {
+            if let Some(list) = task.list.as_ref() {
+                task_lists
+                    .entry(list.clone())
+                    .or_insert_with(Vec::new)
+                    .push(task.clone());
+            } else {
+                task_lists
+                    .entry("none".to_string())
+                    .or_insert_with(Vec::new)
+                    .push(task.clone());
+            }
+        }
+
+        let entry = views_data
+            .entry(name.to_string())
+            .or_insert_with(ViewData::default);
+        if entry.task_lists.is_some() {
+            bail!("view `{}` has two filters of the same type", name);
+        }
+        entry.task_lists = Some(task_lists);
     }
 
     // If the user requested goal views, run that extraction (unrelated to action items, and we
@@ -179,7 +222,7 @@ fn main() -> Result<()> {
             .entry(view_name.clone())
             .or_insert_with(ViewData::default);
         if entry.goals.is_some() {
-            bail!("view `{}` has two filters the same type", view_name);
+            bail!("view `{}` has two filters of the same type", view_name);
         }
         entry.goals = Some(goals);
     }
@@ -216,7 +259,9 @@ struct ViewData {
     #[serde(skip_serializing_if = "Option::is_none")]
     waitings: Option<Vec<Waiting>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    target_contexts: Option<HashMap<String, Vec<Task>>>,
+    target_contexts: Option<BTreeMap<String, Vec<Task>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task_lists: Option<BTreeMap<String, Vec<Task>>>,
     #[cfg(feature = "goals")]
     #[serde(skip_serializing_if = "Option::is_none")]
     goals: Option<Goals>,

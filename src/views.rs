@@ -48,6 +48,10 @@ pub enum View {
     /// date, and will produce the list of these tasks, organised by context (if a task has
     /// multiple contexts, it will appear in each context's list).
     TargetContexts(TargetContextsFilter),
+    /// If specified, produces a list of the lists that tasks have been assigned to, including a
+    /// final `none` list for tasks not assigned to any list. Before tasks are ordered by list, an
+    /// arbitrary tasks filter may be applied, which is given.
+    TaskLists(TasksFilter),
     /// Produces a list of the goals for the given day, based on the goals source specified
     /// internally (this part of the code is designed to be forked for your personal setup)
     #[cfg(feature = "goals")]
@@ -120,6 +124,7 @@ impl View {
                 min_priority: _,
                 max_priority: _,
                 people: _,
+                list: _,
             })
             | Self::TargetContexts(TargetContextsFilter {
                 tasks_filter:
@@ -136,8 +141,24 @@ impl View {
                         min_priority: _,
                         max_priority: _,
                         people: _,
+                        list: _,
                     },
                 first_context_only: _,
+            })
+            | Self::TaskLists(TasksFilter {
+                from,
+                until,
+                scheduled,
+                deadline,
+                timestamp_match: _,
+                parent_timestamp_match: _,
+                planning_match: _,
+                next_tasks: _,
+                contexts: _,
+                min_priority: _,
+                max_priority: _,
+                people: _,
+                list: _,
             }) => {
                 if deadline.is_some_and(|d| scheduled.is_some_and(|s| d < s)) {
                     bail!("`deadline` date must be after `scheduled` date");
@@ -368,6 +389,9 @@ pub struct TasksFilter {
     /// Starling nodes.
     #[arg(short, long)]
     people: Option<Vec<String>>,
+    /// A list to pull tasks for. If set to `none`, will pull tasks not assigned to any list.
+    #[arg(short, long)]
+    list: Option<String>,
 }
 impl TasksFilter {
     pub fn matches(&self, t: &Task) -> bool {
@@ -398,6 +422,9 @@ impl TasksFilter {
         (self.people.is_none() || (self.people.as_ref().is_some_and(|p| p.is_empty()) && t.people.is_empty()) || (t.people.iter().all(|(_id, p)| {
             self.people.as_ref().unwrap().contains(p)
         }) && !t.people.is_empty())) &&
+        // Filter by list: if we've specified a list, then the task's list must match it (if
+        // `none`, task must not have a list)
+        (self.list.is_none() || self.list.as_ref().is_some_and(|list| (list == "none" && t.list.is_none()) || t.list.as_ref().is_some_and(|t_list| t_list == list))) &&
         // Make sure both the task's own timestamp and the parent timestamp match
         timestamp_matches(&t.timestamp, self.from, self.until, self.timestamp_match) &&
         timestamp_matches(
@@ -544,6 +571,7 @@ pub struct AllViews {
     pub stacks: Vec<(String, StacksFilter)>,
     pub tasks: Vec<(String, TasksFilter)>,
     pub target_contexts: Vec<(String, TargetContextsFilter)>,
+    pub task_lists: Vec<(String, TasksFilter)>,
     #[cfg(feature = "goals")]
     pub goals: Vec<(String, GoalsFilter)>,
 

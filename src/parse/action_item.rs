@@ -31,6 +31,7 @@ pub fn node_to_action_item(node: Node, repeats: Vec<ActionItemRepeat>) -> Result
                     computed_priority: None, // Later
                     effort: Effort::from_node(&node)?,
                     contexts: node.tags.clone(),
+                    list: list_from_node(&node),
                     can_start: kw == "TODO",
                 }),
                 "WAIT" => Ok(ActionItem::Waiting {
@@ -160,6 +161,11 @@ pub enum ActionItem {
         /// The people needed to complete this task, listed by their IDs in the system and their
         /// names.
         people: Vec<(Uuid, String)>,
+        /// The "list" this task is in. This allows the user to group certain tasks together for
+        /// daily planning (e.g. minimum standards, good to do, stretch tasks, etc.). The intention
+        /// of this is for on-the-fly grouping, rather than grouping projects, contexts, or areas
+        /// of responsibility.
+        list: Option<String>,
         /// Whether or not this task can be immediately started yet or not. Those which can be have
         /// the keyword `TODO`, and those which don't have the keyword `NEXT`.
         can_start: bool,
@@ -313,6 +319,16 @@ impl Priority {
             None => Ok(Priority::Medium),
         }
     }
+}
+
+/// Parses the `LIST` property from the given node, if present.
+fn list_from_node(node: &Node) -> Option<String> {
+    node.metadata
+        .as_ref()
+        .unwrap()
+        .properties
+        .get("LIST")
+        .cloned()
 }
 
 /// Parses a list of people, by their IDs and names, from the given node.
