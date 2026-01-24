@@ -78,7 +78,8 @@ def transform_item(item, earliest_date):
         "subtasks": [],
         # These are formatted in the *local* timezone!
         "start": None,
-        "end": None
+        "end": None,
+        "private": item.get("private") or False
     }
 
     body_parts = []

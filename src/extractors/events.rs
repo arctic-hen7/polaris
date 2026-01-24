@@ -22,6 +22,8 @@ pub struct Event {
     ///
     /// TODO: Validate how range timestamps are brought over multiple days here
     pub timestamp: SimpleTimestamp,
+    /// Whether or not the event is marked as private.
+    pub private: bool,
 }
 impl Event {
     /// Converts the given action item into events, if its repeats would go on the calendar.
@@ -50,6 +52,10 @@ impl Event {
                         location: properties.get("LOCATION").cloned(),
                         people: people.clone(),
                         timestamp: ts.clone(),
+                        private: properties
+                            .get("VIS")
+                            .as_ref()
+                            .is_some_and(|vis| *vis == "private"),
                     })
                 })
             } else {
