@@ -410,7 +410,7 @@ impl TasksFilter {
         // -- Usual scheduled/deadline filtering --
         (self.planning_match != PlanningMatchType::None
             || (t.scheduled.is_none() && t.deadline.is_none()))
-            || meets_dt(
+            && meets_dt(
             t.scheduled,
             self.scheduled,
             self.planning_match == PlanningMatchType::ScheduledOnly,
