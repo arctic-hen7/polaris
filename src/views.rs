@@ -272,19 +272,23 @@ pub struct WaitsFilter {
 }
 impl WaitsFilter {
     pub fn matches(&self, w: &Waiting) -> bool {
-        meets_dt(
-            w.scheduled,
-            self.scheduled,
-            // We should accept items that don't have a `scheduled` date, *unless* we explicitly
-            // require `scheduled` dates
-            self.planning_match == PlanningMatchType::ScheduledOnly,
-        ) && meets_dt(
-            w.deadline,
-            self.deadline,
-            self.planning_match == PlanningMatchType::DeadlineOnly,
-        ) && (self.planning_match != PlanningMatchType::ScheduledOrDeadline
-            || w.scheduled.is_some()
-            || w.deadline.is_some())
+        (self.planning_match != PlanningMatchType::None
+            || (w.scheduled.is_none() && w.deadline.is_none()))
+            && meets_dt(
+                w.scheduled,
+                self.scheduled,
+                // We should accept items that don't have a `scheduled` date, *unless* we explicitly
+                // require `scheduled` dates
+                self.planning_match == PlanningMatchType::ScheduledOnly,
+            )
+            && meets_dt(
+                w.deadline,
+                self.deadline,
+                self.planning_match == PlanningMatchType::DeadlineOnly,
+            )
+            && (self.planning_match != PlanningMatchType::ScheduledOrDeadline
+                || w.scheduled.is_some()
+                || w.deadline.is_some())
     }
 }
 #[derive(Parser, Debug, Clone, Deserialize)]
@@ -319,17 +323,21 @@ pub struct StacksFilter {
 }
 impl StacksFilter {
     pub fn matches(&self, p: &Stack) -> bool {
-        meets_dt(
-            p.scheduled,
-            self.scheduled,
-            self.planning_match == PlanningMatchType::ScheduledOnly,
-        ) && meets_dt(
-            p.deadline,
-            self.deadline,
-            self.planning_match == PlanningMatchType::DeadlineOnly,
-        ) && (self.planning_match != PlanningMatchType::ScheduledOrDeadline
-            || p.scheduled.is_some()
-            || p.deadline.is_some())
+        (self.planning_match != PlanningMatchType::None
+            || (p.scheduled.is_none() && p.deadline.is_none()))
+            && meets_dt(
+                p.scheduled,
+                self.scheduled,
+                self.planning_match == PlanningMatchType::ScheduledOnly,
+            )
+            && meets_dt(
+                p.deadline,
+                self.deadline,
+                self.planning_match == PlanningMatchType::DeadlineOnly,
+            )
+            && (self.planning_match != PlanningMatchType::ScheduledOrDeadline
+                || p.scheduled.is_some()
+                || p.deadline.is_some())
             && timestamp_matches(&p.timestamp, self.from, self.until, self.timestamp_match)
     }
 }
@@ -400,7 +408,9 @@ pub struct TasksFilter {
 impl TasksFilter {
     pub fn matches(&self, t: &Task) -> bool {
         // -- Usual scheduled/deadline filtering --
-        meets_dt(
+        (self.planning_match != PlanningMatchType::None
+            || (t.scheduled.is_none() && t.deadline.is_none()))
+            || meets_dt(
             t.scheduled,
             self.scheduled,
             self.planning_match == PlanningMatchType::ScheduledOnly,
@@ -551,6 +561,9 @@ enum PlanningMatchType {
     /// deadline will not be shown, though those that have only one will be.
     #[clap(alias = "either")]
     ScheduledOrDeadline,
+    /// Show only items that have neither a scheduled nor a deadline date.
+    #[clap(alias = "neither")]
+    None,
 }
 impl Default for PlanningMatchType {
     fn default() -> Self {
